@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`cleanbox` is a Python 3.13+ project using `uv` for package management.
+`cleanbox` is a CLI tool for organizing inbox files into structured archives. It automatically processes media files using EXIF metadata and interactively processes documents with user input for naming and tagging.
+
+The project is built with Python 3.13+ and uses `uv` for package management.
 
 ## Development Commands
 
@@ -37,4 +39,57 @@ Follow these conventions for all commit messages:
 
 ## Project Structure
 
-Currently a minimal project with a single entry point in `main.py`.
+```
+cleanbox/
+├── cleanbox/           # Main package
+│   ├── __init__.py    # Package initialization
+│   ├── cli.py         # Command-line interface and orchestration
+│   ├── exif.py        # EXIF metadata extraction via exiftool
+│   ├── media.py       # Automatic media file processing
+│   ├── documents.py   # Interactive document processing
+│   └── utils.py       # Shared utilities (validation, collision handling)
+├── main.py            # Entry point that calls cli.main()
+└── pyproject.toml     # Project configuration with cleanbox console script
+```
+
+## Usage
+
+Run cleanbox to process files from an inbox directory:
+
+```bash
+uv run python main.py process /path/to/life [--dry-run]
+```
+
+Or after installation via `uv sync`:
+
+```bash
+cleanbox process /path/to/life [--dry-run]
+```
+
+## Dependencies
+
+**External:**
+- `exiftool` - Required for EXIF metadata extraction from media files
+
+**Python:**
+- No external Python dependencies (uses stdlib only)
+
+## Architecture
+
+The tool follows Unix philosophy - it's a simple orchestrator that delegates to specialized tools:
+
+1. **Phase 1 - Media Processing (Automatic)**:
+   - Scans inbox for image/video files (detected via MIME type from exiftool)
+   - Extracts EXIF DateTimeOriginal
+   - Generates filename: `YYYY-MM-DD_HH-MM-SS.ext`
+   - Moves to `media/YYYY/MM/`
+   - Skips files without EXIF data
+
+2. **Phase 2 - Document Processing (Interactive)**:
+   - Prompts for each remaining file: y/n/q
+   - Collects date, description, tags from user
+   - Validates tags against `documents/tags.txt`
+   - Generates filename: `YYYY-MM-DD_description@@tag1,tag2.ext`
+   - Moves to `documents/YYYY/MM/`
+
+**Collision Handling**: If a file with the same name exists, appends `_<6-char-sha1>` before extension.
