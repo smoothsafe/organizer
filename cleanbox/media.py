@@ -33,9 +33,7 @@ def process_media_files(
 
         # Skip if no EXIF datetime
         if not dt:
-            print(
-                f"Warning: {filepath.name} - No EXIF DateTimeOriginal found, skipping"
-            )
+            print(f"Warning: {filepath.name} - No EXIF CreateDate found, skipping")
             skipped += 1
             continue
 

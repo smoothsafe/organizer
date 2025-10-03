@@ -12,11 +12,11 @@ def get_file_info(filepath: Path) -> dict:
 
     Returns dict with:
         - mime_type: MIME type of the file
-        - datetime: datetime object from DateTimeOriginal (or None)
+        - datetime: datetime object from CreateDate (or None)
     """
     try:
         result = subprocess.run(
-            ["exiftool", "-json", "-MIMEType", "-DateTimeOriginal", str(filepath)],
+            ["exiftool", "-json", "-MIMEType", "-CreateDate", str(filepath)],
             capture_output=True,
             text=True,
             check=True,
@@ -24,7 +24,7 @@ def get_file_info(filepath: Path) -> dict:
         data = json.loads(result.stdout)[0]
 
         mime_type = data.get("MIMEType")
-        date_str = data.get("DateTimeOriginal")
+        date_str = data.get("CreateDate")
 
         # Parse datetime if available
         dt = None

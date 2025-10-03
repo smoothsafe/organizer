@@ -80,7 +80,7 @@ The tool follows Unix philosophy - it's a simple orchestrator that delegates to 
 
 1. **Phase 1 - Media Processing (Automatic)**:
    - Scans inbox for image/video files (detected via MIME type from exiftool)
-   - Extracts EXIF DateTimeOriginal
+   - Extracts EXIF CreateDate
    - Generates filename: `YYYY-MM-DD_HH-MM-SS.ext`
    - Moves to `media/YYYY/MM/`
    - Skips files without EXIF data
