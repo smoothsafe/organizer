@@ -1,5 +1,8 @@
 """Document file processing logic."""
 
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 from .utils import (
     validate_date,
@@ -22,105 +25,240 @@ def save_tag(tags_file: Path, tag: str) -> None:
         f.write(f"{tag}\n")
 
 
+def generate_template(files: list[Path], existing_tags: set) -> str:
+    """Generate template text for batch editing documents."""
+    lines = [
+        "# cleanbox document renaming template",
+        "#",
+        "# Fill in date, description, and tags for each file you want to process.",
+        "# Leave sections blank to skip files.",
+        "#",
+        "# Format:",
+        "#   date: YYYY-MM-DD",
+        "#   description: lowercase-kebab-case",
+        "#   tags: comma-separated, lowercase-kebab-case (optional)",
+        "#",
+    ]
+
+    if existing_tags:
+        lines.append(f"# Existing tags: {', '.join(sorted(existing_tags))}")
+        lines.append("#")
+
+    lines.append("")
+
+    for filepath in files:
+        lines.extend(
+            [
+                f"# FILE: {filepath.name}",
+                "date:",
+                "description:",
+                "tags:",
+                "",
+            ]
+        )
+
+    return "\n".join(lines)
+
+
+def parse_template(template_text: str, files: list[Path]) -> dict:
+    """
+    Parse completed template into file metadata.
+
+    Returns dict mapping filepath to dict with keys: date, description, tags.
+    Files with incomplete metadata are omitted.
+    """
+    result = {}
+    current_file = None
+    current_data = {}
+
+    for line in template_text.splitlines():
+        # Skip empty lines but keep processing comments for FILE: marker
+        if not line.strip():
+            continue
+
+        line = line.strip()
+
+        # Check for FILE: marker (it's a comment)
+        if line.startswith("# FILE:"):
+            # Save previous entry if complete
+            if (
+                current_file
+                and current_data.get("date")
+                and current_data.get("description")
+            ):
+                result[current_file] = current_data
+
+            # Start new entry
+            filename = line[7:].strip()
+            current_file = next((f for f in files if f.name == filename), None)
+            current_data = {}
+
+        # Skip other comments
+        elif line.startswith("#"):
+            continue
+
+        # Parse metadata fields
+        elif line.startswith("date:"):
+            current_data["date"] = line[5:].strip()
+        elif line.startswith("description:"):
+            current_data["description"] = line[12:].strip()
+        elif line.startswith("tags:"):
+            tags_str = line[5:].strip()
+            current_data["tags"] = (
+                [t.strip() for t in tags_str.split(",")] if tags_str else []
+            )
+
+    # Don't forget the last entry
+    if current_file and current_data.get("date") and current_data.get("description"):
+        result[current_file] = current_data
+
+    return result
+
+
+def open_editor(template_path: Path) -> bool:
+    """
+    Open neovim on the template file.
+
+    Returns True if editor exited successfully, False otherwise.
+    """
+    try:
+        result = subprocess.run(["nvim", str(template_path)])
+        return result.returncode == 0
+    except Exception as e:
+        print(f"Error opening editor: {e}")
+        return False
+
+
 def process_documents(
     inbox_path: Path, documents_path: Path, tags_file: Path, dry_run: bool = False
 ) -> None:
     """
-    Process document files from inbox interactively.
+    Process document files from inbox using batch editor workflow.
 
-    Prompts user for each file with y/n/q options.
+    Opens user's editor with template for all files, then processes completed entries.
     """
+    # Get all files in inbox
+    files = [f for f in inbox_path.iterdir() if f.is_file()]
+    if not files:
+        print("No files to process in inbox.")
+        return
+
     # Load existing tags
     existing_tags = load_tags(tags_file)
 
-    for filepath in inbox_path.iterdir():
-        if not filepath.is_file():
-            continue
+    # Generate template
+    template_text = generate_template(files, existing_tags)
 
-        print(f"\n--- {filepath.name} ---")
-        response = input("Process this file? (y/n/q): ").strip().lower()
+    # Create temporary file and open in editor
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as tf:
+        temp_path = Path(tf.name)
+        tf.write(template_text)
 
-        if response == "q":
-            print("Exiting.")
+    try:
+        # Open editor
+        print(f"Opening editor for {len(files)} files...")
+        if not open_editor(temp_path):
+            print("Editor exited with error, aborting.")
             return
-        elif response != "y":
-            continue
 
-        # Prompt for date
-        while True:
-            date_str = input("Date (YYYY-MM-DD): ").strip()
-            if validate_date(date_str):
-                break
-            print("Invalid date format. Please use YYYY-MM-DD.")
+        # Parse completed template
+        completed_text = temp_path.read_text()
+        file_metadata = parse_template(completed_text, files)
 
-        # Prompt for description
-        description = input("Description: ").strip()
-        if not description:
-            print("Description cannot be empty.")
-            continue
+        if not file_metadata:
+            print("No files to process (all entries were empty or incomplete).")
+            return
 
-        # Prompt for tags
-        while True:
-            tags_input = input("Tags (comma-separated): ").strip()
-            if not tags_input:
-                tags = []
-                break
+        # Validate all entries
+        errors = []
+        for filepath, data in file_metadata.items():
+            # Validate date
+            if not validate_date(data["date"]):
+                errors.append(f"{filepath.name}: Invalid date format '{data['date']}'")
 
-            tags = [tag.strip() for tag in tags_input.split(",")]
+            # Validate description
+            if not data["description"]:
+                errors.append(f"{filepath.name}: Empty description")
 
-            # Validate all tags
-            invalid_tags = [tag for tag in tags if not validate_tag(tag)]
-            if invalid_tags:
+            # Validate tags
+            for tag in data.get("tags", []):
+                if not validate_tag(tag):
+                    errors.append(f"{filepath.name}: Invalid tag '{tag}'")
+
+        if errors:
+            print("\nValidation errors:")
+            for error in errors:
+                print(f"  - {error}")
+            retry = input("\nRe-open editor to fix? (y/n): ").strip().lower()
+            if retry == "y":
+                # Recursive call to re-edit
+                temp_path.write_text(completed_text)
+                process_documents(inbox_path, documents_path, tags_file, dry_run)
+                return
+            else:
+                print("Aborting.")
+                return
+
+        # Check for new tags and confirm
+        all_new_tags = set()
+        for data in file_metadata.values():
+            for tag in data.get("tags", []):
+                if tag not in existing_tags:
+                    all_new_tags.add(tag)
+
+        if all_new_tags:
+            print(f"\nNew tags to add: {', '.join(sorted(all_new_tags))}")
+            confirm = input("Add these tags to tags.txt? (y/n): ").strip().lower()
+            if confirm != "y":
+                print("Aborting.")
+                return
+
+            # Add new tags
+            for tag in sorted(all_new_tags):
+                if not dry_run:
+                    save_tag(tags_file, tag)
+                existing_tags.add(tag)
+            print(f"Added {len(all_new_tags)} new tags.")
+
+        # Process all files
+        print(f"\nProcessing {len(file_metadata)} files...")
+        for filepath, data in file_metadata.items():
+            date_str = data["date"]
+            description = data["description"]
+            tags = data.get("tags", [])
+
+            # Generate filename: YYYY-MM-DD_description@@tag1,tag2.ext
+            if tags:
+                tags_str = "@@" + ",".join(sorted(tags))
+            else:
+                tags_str = ""
+
+            new_filename = f"{date_str}_{description}{tags_str}{filepath.suffix}"
+
+            # Determine target directory: documents/YYYY/MM/
+            year, month = date_str.split("-")[:2]
+            year_month_dir = documents_path / year / month
+            ensure_directories(year_month_dir)
+
+            # Handle collisions
+            target_path = add_collision_suffix(filepath, year_month_dir, new_filename)
+
+            # Move file
+            if dry_run:
                 print(
-                    f"Invalid tags (must be lowercase, kebab-case): {', '.join(invalid_tags)}"
+                    f"[DRY RUN] {filepath.name} -> {target_path.relative_to(documents_path.parent)}"
                 )
-                continue
+            else:
+                filepath.rename(target_path)
+                print(
+                    f"Moved: {filepath.name} -> {target_path.relative_to(documents_path.parent)}"
+                )
 
-            # Check for new tags
-            new_tags = [tag for tag in tags if tag not in existing_tags]
-            if new_tags:
-                for tag in new_tags:
-                    add_response = (
-                        input(f"Tag '{tag}' not in tags.txt. Add? (y/n): ")
-                        .strip()
-                        .lower()
-                    )
-                    if add_response == "y":
-                        if not dry_run:
-                            save_tag(tags_file, tag)
-                        existing_tags.add(tag)
-                        print(f"Added '{tag}' to tags.txt")
-                    else:
-                        print(f"Tag '{tag}' not added. Please re-enter tags.")
-                        tags = None
-                        break
+        print(f"\nProcessed {len(file_metadata)} files.")
+        remaining = len(files) - len(file_metadata)
+        if remaining > 0:
+            print(f"{remaining} files left in inbox (not processed).")
 
-            if tags is not None:
-                break
-
-        # Generate filename: YYYY-MM-DD_description@@tag1,tag2.ext
-        if tags:
-            tags_str = "@@" + ",".join(sorted(tags))
-        else:
-            tags_str = ""
-
-        new_filename = f"{date_str}_{description}{tags_str}{filepath.suffix}"
-
-        # Determine target directory: documents/YYYY/MM/
-        year, month = date_str.split("-")[:2]
-        year_month_dir = documents_path / year / month
-        ensure_directories(year_month_dir)
-
-        # Handle collisions
-        target_path = add_collision_suffix(filepath, year_month_dir, new_filename)
-
-        # Move file
-        if dry_run:
-            print(
-                f"[DRY RUN] {filepath.name} -> {target_path.relative_to(documents_path.parent)}"
-            )
-        else:
-            filepath.rename(target_path)
-            print(
-                f"Moved: {filepath.name} -> {target_path.relative_to(documents_path.parent)}"
-            )
+    finally:
+        # Clean up temp file
+        temp_path.unlink(missing_ok=True)
