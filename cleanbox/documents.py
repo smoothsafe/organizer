@@ -1,6 +1,5 @@
 """Document file processing logic."""
 
-import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,11 +24,9 @@ def save_tag(tags_file: Path, tag: str) -> None:
         f.write(f"{tag}\n")
 
 
-def generate_template(files: list[Path], existing_tags: set) -> str:
+def generate_template(files: list[Path]) -> str:
     """Generate template text for batch editing documents."""
     lines = [
-        "# cleanbox document renaming template",
-        "#",
         "# Fill in date, description, and tags for each file you want to process.",
         "# Leave sections blank to skip files.",
         "#",
@@ -37,14 +34,8 @@ def generate_template(files: list[Path], existing_tags: set) -> str:
         "#   date: YYYY-MM-DD",
         "#   description: lowercase-kebab-case",
         "#   tags: comma-separated, lowercase-kebab-case (optional)",
-        "#",
+        "",
     ]
-
-    if existing_tags:
-        lines.append(f"# Existing tags: {', '.join(sorted(existing_tags))}")
-        lines.append("#")
-
-    lines.append("")
 
     for filepath in files:
         lines.extend(
@@ -115,14 +106,18 @@ def parse_template(template_text: str, files: list[Path]) -> dict:
     return result
 
 
-def open_editor(template_path: Path) -> bool:
+def open_editor(template_path: Path, tags: set) -> bool:
     """
-    Open neovim on the template file.
+    Open neovim on the template file with tags passed as lua global.
 
     Returns True if editor exited successfully, False otherwise.
     """
     try:
-        result = subprocess.run(["nvim", str(template_path)])
+        # Format tags as lua table: {"tag1", "tag2", "tag3"}
+        tags_lua = "{" + ", ".join(f'"{tag}"' for tag in sorted(tags)) + "}"
+        lua_cmd = f"lua vim.g.cleanbox_tags = {tags_lua}"
+
+        result = subprocess.run(["nvim", "-c", lua_cmd, str(template_path)])
         return result.returncode == 0
     except Exception as e:
         print(f"Error opening editor: {e}")
@@ -147,7 +142,7 @@ def process_documents(
     existing_tags = load_tags(tags_file)
 
     # Generate template
-    template_text = generate_template(files, existing_tags)
+    template_text = generate_template(files)
 
     # Create temporary file and open in editor
     with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as tf:
@@ -155,9 +150,9 @@ def process_documents(
         tf.write(template_text)
 
     try:
-        # Open editor
+        # Open editor with tags
         print(f"Opening editor for {len(files)} files...")
-        if not open_editor(temp_path):
+        if not open_editor(temp_path, existing_tags):
             print("Editor exited with error, aborting.")
             return
 

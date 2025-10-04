@@ -46,9 +46,7 @@ def validate_date(date_str: str) -> bool:
         return False
 
 
-def add_collision_suffix(
-    filepath: Path, target_dir: Path, new_filename: str
-) -> Path:
+def add_collision_suffix(filepath: Path, target_dir: Path, new_filename: str) -> Path:
     """Generate target path with SHA-1 suffix if collision exists."""
     target_path = target_dir / new_filename
 
