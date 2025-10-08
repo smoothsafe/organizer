@@ -115,7 +115,7 @@ def open_editor(template_path: Path, tags: set) -> bool:
     try:
         # Format tags as lua table: {"tag1", "tag2", "tag3"}
         tags_lua = "{" + ", ".join(f'"{tag}"' for tag in sorted(tags)) + "}"
-        lua_cmd = f"lua vim.g.cleanbox_tags = {tags_lua}"
+        lua_cmd = f"lua vim.g.smoothsafe_tags = {tags_lua}"
 
         result = subprocess.run(["nvim", "-c", lua_cmd, str(template_path)])
         return result.returncode == 0

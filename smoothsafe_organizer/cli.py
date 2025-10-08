@@ -1,4 +1,4 @@
-"""Command-line interface for cleanbox."""
+"""Command-line interface for smoothsafe organizer."""
 
 import sys
 import argparse

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`cleanbox` is a CLI tool for organizing inbox files into structured archives. It automatically processes media files using EXIF metadata and interactively processes documents with user input for naming and tagging.
+`smoothsafe-organizer` is a CLI tool for organizing inbox files into structured archives. It automatically processes media files using EXIF metadata and interactively processes documents with user input for naming and tagging.
 
 The project is built with Python 3.13+ and uses `uv` for package management.
 
@@ -40,21 +40,21 @@ Follow these conventions for all commit messages:
 ## Project Structure
 
 ```
-cleanbox/
-├── cleanbox/           # Main package
-│   ├── __init__.py    # Package initialization
-│   ├── cli.py         # Command-line interface and orchestration
-│   ├── exif.py        # EXIF metadata extraction via exiftool
-│   ├── media.py       # Automatic media file processing
-│   ├── documents.py   # Interactive document processing
-│   └── utils.py       # Shared utilities (validation, collision handling)
-├── main.py            # Entry point that calls cli.main()
-└── pyproject.toml     # Project configuration with cleanbox console script
+organizer/
+├── smoothsafe_organizer/   # Main package
+│   ├── __init__.py        # Package initialization
+│   ├── cli.py             # Command-line interface and orchestration
+│   ├── exif.py            # EXIF metadata extraction via exiftool
+│   ├── media.py           # Automatic media file processing
+│   ├── documents.py       # Interactive document processing
+│   └── utils.py           # Shared utilities (validation, collision handling)
+├── main.py                # Entry point that calls cli.main()
+└── pyproject.toml         # Project configuration with smoothsafe-organizer console script
 ```
 
 ## Usage
 
-Run cleanbox to process files from an inbox directory:
+Run smoothsafe-organizer to process files from an inbox directory:
 
 ```bash
 uv run python main.py process /path/to/life [--dry-run]
@@ -63,7 +63,7 @@ uv run python main.py process /path/to/life [--dry-run]
 Or after installation via `uv sync`:
 
 ```bash
-cleanbox process /path/to/life [--dry-run]
+smoothsafe-organizer process /path/to/life [--dry-run]
 ```
 
 ## Dependencies

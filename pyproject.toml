@@ -1,5 +1,5 @@
 [project]
-name = "cleanbox"
+name = "smoothsafe-organizer"
 version = "0.1.0"
 description = "CLI tool for organizing inbox files into structured archives"
 readme = "README.md"
@@ -7,4 +7,4 @@ requires-python = ">=3.13"
 dependencies = []
 
 [project.scripts]
-cleanbox = "cleanbox.cli:main"
+smoothsafe-organizer = "smoothsafe_organizer.cli:main"
